@@ -19,8 +19,6 @@
   <ItemGroup>
     <!-- CUE4Parse-Conversion 只带 SkiaSharp 托管层;Linux 原生 libSkiaSharp 要另配(版本随其 Directory.Packages.props) -->
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="2.88.9" />
-    <!-- CUE4Parse 传递引用的 9.0.0 有已知漏洞通告(NU1903),顶层钉到修复版 -->
-    <PackageReference Include="Microsoft.Bcl.Memory" Version="10.0.10" />
   </ItemGroup>
 
 </Project>
