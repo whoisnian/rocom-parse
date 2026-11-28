@@ -39,7 +39,7 @@ rsync -a --delete <游戏Paks目录>/ ~/Downloads/rocom/Paks/
 #    消费方用法(rocom-capture 的 Makefile 就是这么调的):
 ./scripts/gen.sh --gamedata <repo>/internal/gamedata/data \
                  --pb <repo>/internal/pb --pb-pkg github.com/whoisnian/rocom-capture/internal/pb
-./scripts/gen.sh --profile minimal --gamedata <dir>   # 只要宠物名称/头像/血脉/炫彩/标记的最小子集(rocom-agent)
+./scripts/gen.sh --profile minimal --gamedata <dir>   # 只要宠物名称/头像/血脉/炫彩/标记与 NPC 名称/模型的最小子集(rocom-agent)
 ./scripts/gen.sh --profile chains --chains <repo>/data/chains.json   # 只要宠物链清单(rocom-pets)
 
 # 3. 抓包分析

@@ -11,7 +11,7 @@
 
 opcode/枚举与字段号(gen_proto.py 生成的 Go 包)同出 all.pb,天然同版本。
 运行(需 uv 管理的 protobuf 依赖):  uv run python scripts/gen_gamedata.py
-ROCOM_PROFILE=minimal 时只输出 MINIMAL_KEYS 列出的表(宠物名称/头像/血脉/炫彩/标记的最小子集,见 outdirs.py)。
+ROCOM_PROFILE=minimal 时只输出 MINIMAL_KEYS 列出的表(宠物名称/头像/血脉/炫彩/标记与 NPC 名称/模型的最小子集,见 outdirs.py)。
 更新到新版本游戏:重跑 scripts/unpack.sh 刷新解包目录再跑本脚本(原因见 docs/data.md)。
 """
 import json
@@ -30,9 +30,9 @@ BIN_DIR = os.path.join(outdirs.PARSED, "NRC", "Content", "ScriptC", "Data", "Bin
 ALL_PB = os.path.join(outdirs.PARSED, "NRC", "Content", "ScriptC", "Data", "PB", "all.pb")
 OUT = outdirs.GAMEDATA_OUT
 
-# minimal 档:只认宠物本身的名称、头像、血脉、炫彩与伙伴标记(不含地图/蛋/奖牌等)。
+# minimal 档:宠物本身的名称、头像、血脉、炫彩与伙伴标记,外加 NPC 名称与模型(不含地图/蛋/奖牌等)。
 MINIMAL_KEYS = ["species", "petbase", "images", "image_base", "blood_names", "blood_icons",
-              "static_icons", "filter_icons", "partner_mark", "partner_marks", "glass", "opcodes"]
+              "static_icons", "filter_icons", "partner_mark", "partner_marks", "glass", "npcs", "opcodes"]
 
 _FDS = pbdesc.load(ALL_PB)  # 描述符只读一次,enum_dim/opcodes 共用
 
@@ -252,6 +252,27 @@ npc_pets = {k: v["traverse_data_param"][0] for k, v in rows("NPC_CONF.json").ite
 # 故涂地跳过首领(见 rocom-capture docs/map.md 7);地图标记不受影响。
 npc_bosses = sorted(int(k) for k, v in rows("NPC_CONF.json").items()
                     if v.get("throwing_interact_type") == 4)
+
+# ---- 全部 NPC 的名字与模型(rocom-agent「NPC 外观」页认实体用)----
+# npcs: NPC_CONF.id(ActorInfo.npc.npc_base.npc_cfg_id)-> {n: 名称, m: 蓝图名}。
+# 蓝图名取 NPC_CONF.model_conf → MODEL_CONF.path 的资产名(BP_Scene_NPC_10001、BP_Scene_PEO_00303、
+# BP_NPCAppear…),看它就知道是人形角色、宠物还是透明触发体 —— 名称不够:家具座位、出入口这类
+# 功能性实体也有名字(「家园一座空白npc」「种植出口」),模型却是透明的 BP_NPCAppear。
+# 名称或模型缺的那一项省略(约 900 行没写名字,40 行没写 model_conf)。约 2 万行、1.1MB。
+def _blueprint(model_conf):
+    path = (_model.get(str(model_conf)) or {}).get("path") or ""
+    return path.rstrip("'").rsplit("/", 1)[-1].split(".", 1)[0]
+
+
+npcs = {}
+for k, v in rows("NPC_CONF.json").items():
+    e = {}
+    if v.get("name"):
+        e["n"] = v["name"]
+    if bp := _blueprint(v.get("model_conf")):
+        e["m"] = bp
+    if e:
+        npcs[k] = e
 
 # ---- 炫彩(MDT_GLASS / GlassInfo)的外观描述 ----
 # 「炫彩」= PetData.mutation_type 的 bit3(Enum.MutationDiffType.MDT_GLASS),与 glass_info 非空
@@ -968,6 +989,8 @@ data = {
     # 见上与 rocom-capture docs/map.md 5。
     "npc_pets": npc_pets,
     "npc_bosses": npc_bosses,
+    # 全部 NPC: NPC_CONF.id -> {n:名称, m:蓝图名}(见上)。rocom-agent 的 NPC 外观页认实体用。
+    "npcs": npcs,
     # 赛季奇遇战斗: battle_cfg_id -> {n: 战斗名(对手宠物名), p: 敌方宠物 conf_id}。
     # 0x1316 的 init_info.battle_cfg_id 在进战斗时就能确定宠物种类(战斗信息行用)。
     "battle_cfg": battle_cfg,

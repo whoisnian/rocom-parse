@@ -11,7 +11,7 @@
    `pbdesc/`(pcapdump 的描述符)。默认落到本仓库的 `build/`(gitignore);
    消费方(如 rocom-capture)的 Makefile 把它们生成到自己 `go:embed` 的目录
    (同样不提交),`go build` 前先跑一遍即可。输出目录/档位的约定见 `scripts/outdirs.py`
-   与 `gen.sh --help`:`--profile capture` 全量,`--profile minimal` 只出宠物名称/头像/血脉/炫彩/标记。
+   与 `gen.sh --help`:`--profile capture` 全量,`--profile minimal` 只出宠物名称/头像/血脉/炫彩/标记与 NPC 名称/模型。
 
 生成脚本用到的两类源(均在解包目录内,`ROCOM_PARSED` 环境变量可覆盖解包根):
 
@@ -185,7 +185,7 @@ pcapdump 用它 + `dynamicpb` 解出带字段名/枚举名的树(`cmd/pcapdump/t
 ## 3. 名称表 → JSON(`scripts/gen_gamedata.py`)
 
 从上述表提取精简 `id → 中文名` 写入 `$ROCOM_GAMEDATA_OUT/names.json`,消费方
-(rocom-capture 的 `internal/gamedata`)编译期 `embed` 加载。当前 37 个维度,按用途分五组:
+(rocom-capture 的 `internal/gamedata`)编译期 `embed` 加载。当前 40 个维度,按用途分组:
 
 | 组 | 键 | 详见 |
 | --- | --- | --- |
@@ -194,6 +194,7 @@ pcapdump 用它 + `dynamicpb` 解出带字段名/枚举名的树(`cmd/pcapdump/t
 | 场景与地图 | `scenes` `scene_res` `scene_default_res` `maps` `layers` `zones` `poi_kinds` `pois` `npc_pets` `npc_bosses` | rocom-capture docs/map.md |
 | 精灵蛋 | `egg_conf` `egg_items` `egg_types` `nest_furniture` | rocom-capture docs/eggs.md |
 | 赛季奇遇战斗 | `battle_cfg` | rocom-capture docs/parsing.md 6 |
+| NPC | `npcs`(全部 NPC_CONF 行的名称与蓝图名) | rocom-agent docs/data.md |
 | 协议 | `opcodes` | 本文 §2 |
 
 名称表由 `bin2json.py` 解出的 Bin JSON 得到;系别/天分/标记的整数值通过解析 `all.pb`

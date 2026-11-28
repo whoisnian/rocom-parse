@@ -6,7 +6,7 @@
   ROCOM_PBDESC_OUT    pcapdump 描述符目录,默认 $ROCOM_BUILD/pbdesc
   ROCOM_PB_OUT        protoc 生成的 Go 包目录,默认 $ROCOM_BUILD/pb
   ROCOM_PB_PKG        该 Go 包的 import 路径,默认 github.com/whoisnian/rocom-parse/build/pb
-  ROCOM_PROFILE       capture(全量,默认)| minimal(只出宠物名称/头像/血脉/炫彩/标记的最小子集)
+  ROCOM_PROFILE       capture(全量,默认)| minimal(只出宠物名称/头像/血脉/炫彩/标记与 NPC 名称/模型的最小子集)
 
 消费方把 *_OUT 指到自己 go:embed 的目录即可。
 """

@@ -16,7 +16,7 @@
 #   ./scripts/gen.sh --profile chains --chains data/chains.json               # rocom-pets 用法
 # 选项:
 #   --profile capture|minimal|chains
-#                            生成哪一档(默认 capture;minimal 只出宠物名称/头像/血脉/炫彩/标记;
+#                            生成哪一档(默认 capture;minimal 只出宠物名称/头像/血脉/炫彩/标记与 NPC 名称/模型;
 #                            chains 只出 --chains 那份宠物链清单,不出 names.json 与图片)
 #   --out <dir>              生成物根(默认本仓库的 build/;各子目录默认在其下)
 #   --gamedata <dir>         names.json + img/ 的目录(默认 <out>/gamedata)
