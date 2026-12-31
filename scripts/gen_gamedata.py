@@ -505,8 +505,9 @@ POI_KINDS = [
     {"k": "star_blue",   "n": "蓝色眠枭之星",   "icon": "img_miaoxianzhixing_lan_png",          "collect": True},
     {"k": "star_yellow", "n": "黄色眠枭之星",   "icon": "img_mianxiaozhixing_huang_png",        "collect": True},
     {"k": "star_purple", "n": "紫色眠枭之星",   "icon": "img_miaoxianzhixing_zi_png",           "collect": True},
-    {"k": "star_green",  "n": "紫绿色眠枭之星", "icon": "img_miaoxianzhixing_zilv_png",         "collect": True},
+    {"k": "star_green",  "n": "紫绿眠枭之星",   "icon": "img_miaoxianzhixing_zilv_png",         "collect": True},
     {"k": "part_bugu",   "n": "不咕钟零件",     "icon": "100946",                               "collect": True},
+    {"k": "scrap",       "n": "古代废料",       "icon": "105015",                               "collect": True},
 ]
 
 # 眠枭之星图层不走 WORLD_MAP 匹配,按 NPC_CONF id 白名单直取刷新行。口径 = 攻略/游戏总数:
@@ -544,8 +545,12 @@ STAR_STATUE = {58308, 58318, 55632, 55842}  # 石像(行 id 必须在 NPC_PENDAN
 # 与三方攻略全收集数一致)。实体判定与星/光点完全同套(未收集才刷、npc_content_cfg_id=刷新行 id,
 # pcap 实测),但**不在 WORLD_EXPLORING_STATISTIC_CONF 里**——服务器不给分区进度,
 # 收集模式只走逐点判定,故点位不带候选区域(zone)。
+# 古代废料(投入地系部落的古代机器换道具;MEGAMAP_GATHERING「古代废料」):
+# NPC 180103,启用 1141 行,全在大陆 10003。实体判定同样与星/光点同套(收走实体即离开,
+# pcap 实测),也没有分区进度。它的刷新行**全部没有 refresh_rule** 却照常刷出,见 NO_RULE_OK。
 # NPC_WHITELIST 是「按 npc id 白名单取点」图层的总表:星星在此之上另做奖励行/装饰石像排除。
-NPC_WHITELIST = {**STAR_NPCS, "part_bugu": {55901: "不咕钟零件"}}
+NPC_WHITELIST = {**STAR_NPCS, "part_bugu": {55901: "不咕钟零件"}, "scrap": {180103: "古代废料"}}
+NO_RULE_OK = {180103}  # 刷新行没有 refresh_rule 也确实会刷出的 npc(pcap 实测),不按废弃行处理
 
 npc_pendant = rows("NPC_PENDANT_CONF.json")
 
@@ -636,8 +641,8 @@ def _poi_pos(refresh_id):
     # refresh_rule=0/缺失 ⇒ NPC_REFRESH_RULE_CONF 里无此行(规则表没有 id=0),刷新系统从不刷出,
     # 与 disable 同义的另一种废弃写法:4 个炼金釜(700015-700018,游戏里实地无釜,圣所前哨东侧
     # 一例实地核过)与不咕钟守护地旧行 5502266 均属此类;已知不刷出的星星奖励预设落点
-    # 94 行也全是 rule=0(它们另有多顶点几何判别兜着)。真实点位全量核对无一 rule=0。
-    if not r.get("refresh_rule"):
+    # 94 行也全是 rule=0(它们另有多顶点几何判别兜着)。例外是 NO_RULE_OK 里的 npc。
+    if not r.get("refresh_rule") and int(r.get("npc_id") or 0) not in NO_RULE_OK:
         return None
     p = r.get("refresh_param")
     row = area_conf.get(str(int(p))) if p else None
@@ -661,7 +666,7 @@ pois = {}
 for kind in POI_KINDS:
     icon, seen = kind["icon"], set()
     if kind["k"] in NPC_WHITELIST:
-        # 眠枭之星/不咕钟零件:按 npc 白名单直取刷新行(星星的排除项见 STAR_NPCS 注释;
+        # 眠枭之星/不咕钟零件/古代废料:按 npc 白名单直取刷新行(星星的排除项见 STAR_NPCS 注释;
         # 零件无奖励行/石像形态,下面两个排除对它自然不命中)
         star = NPC_WHITELIST[kind["k"]]
         todo = []

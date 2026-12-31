@@ -71,7 +71,7 @@ WORLDMAP = {
     "img_mianxiaozhixing_huang_png":        "黄色眠枭之星",
     "img_miaoxianzhixing_lan_png":          "蓝色眠枭之星",
     "img_miaoxianzhixing_zi_png":           "紫色眠枭之星",
-    "img_miaoxianzhixing_zilv_png":         "紫绿色眠枭之星",
+    "img_miaoxianzhixing_zilv_png":         "紫绿眠枭之星",
     "owl_worldmap_fruit_A1_png":            "蓝色精灵果实",
     "owl_worldmap_fruit_A2_png":            "黄色精灵果实",
     "owl_worldmap_fruit_A3_png":            "紫色精灵果实",
@@ -130,6 +130,7 @@ GLASS_FRAMES = {
 # BagItem 编号),不在 WorldMapNpc 图集里,走 copy_texture(basename 回退命中 BagItem 目录)。
 WORLDMAP_TEX = {
     "100946": "不咕钟零件",
+    "105015": "古代废料",
 }
 
 
