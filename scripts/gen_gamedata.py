@@ -380,7 +380,7 @@ for k, v in rows("PET_LIKE_ELEMENT_CONF.json").items():
 #   scenes:    scene_cfg_id     -> 场景名(SCENE_CONF)
 #   scene_res: scene_res_cfg_id -> {n:名称, s:所属 scene_cfg_id}(SCENE_RES_CONF)
 #   maps:      有大地图底图的 scene_res_cfg_id -> 投影参数(WORLD_MAP_BLOCK_CONF)
-# 只有 4 个场景配了大地图(卡洛西亚大陆/魔法学院/家园室内/家园种植园),其余场景(副本、洞穴、
+# 只有 6 个场景配了大地图(卡洛西亚大陆/魔法学院/家园室内/家园种植园/圣龙乐园/创意园),其余场景(副本、洞穴、
 # 室内小场景)无底图,实时地图页只能显示场景名 + 原始坐标。
 scenes = {k: v["scene_name"] for k, v in rows("SCENE_CONF.json").items() if v.get("scene_name")}
 # scene_default_res: scene_cfg_id -> 该场景默认 scene_res_id(SCENE_CONF 主行)。移动包只带
@@ -402,28 +402,34 @@ HOME_SCENE_CFG = 301   # 家园(室内 30001 + 种植园 30002 都挂在这个 s
 
 maps = {}
 for v in rows("WORLD_MAP_BLOCK_CONF.json").values():
-    res, center, side = v.get("scene_res_id"), v.get("map_center_position_xyz"), v.get("side_length")
-    if not (res and center and side):  # id=999 是无场景的兜底行(只有雷达半径)
+    res, corner, side = v.get("scene_res_id"), v.get("map_position_xyz"), v.get("side_width")
+    if not (res and corner and side):  # id=999 是无场景的兜底行(只有雷达半径)
         continue
-    # 投影(复刻客户端 BigMapUtils.ScenePosToImagePosF):底图左上角 = 中心 - 边长/2,
+    # 投影(复刻客户端 BigMapModuleData.SetMapConstData + BigMapUtils.ScenePosToImagePosF):
+    # map_position_xyz 是地块**左下角**(x 最小、y 最大),底图左上角 = (x, y - side_height);
     # 世界坐标(厘米)→底图归一化坐标 u=(x-ox)/side, v=(y-oy)/side,与底图输出分辨率无关。
-    cx, cy = (float(t) for t in center.split(";")[:2])
-    side = int(side)
+    # 同表的 map_center_position_xyz/side_length 是客户端旧地图分支用的,大陆那行已与现行底图不符,别用。
+    left, bottom = (float(t) for t in corner.split(";")[:2])
+    side, tiles = int(side), side / v["piece_length"]
+    if v.get("side_height") != side or tiles != int(tiles):
+        sys.exit(f"!! 大地图 {res} 不是整数块的正方形地块(宽 {side} 高 {v.get('side_height')} "
+                 f"块 {v['piece_length']}),投影与拼图都按正方形写,需改")
     maps[str(int(res))] = {
         "n": v.get("list_name", ""),
-        "ox": int(cx - side / 2),
-        "oy": int(cy - side / 2),
+        "ox": int(left),
+        "oy": int(bottom - side),
         "side": side,
-        # 大世界(底图出 4096²、可涂地);家园场景小,出 2048²。发布数据里没有 is_world_map 字段,
+        "tiles": int(tiles),   # 底图每边的瓦片数(gen_bigmap.py 据此拼图)
+        # 大世界(底图出原始分辨率、可涂地);家园场景小,出 2048²。发布数据里没有 is_world_map 字段,
         # 用客户端自己的判据 `BigMapUtils.IsHomeScene`(就是 `301 == sceneId`):
-        # 所属 scene_cfg 不是家园(301)的即大世界图——即 10003/10018 两张。
+        # 所属 scene_cfg 不是家园(301)的即大世界图。
         "world": scene_res.get(str(int(res)), {}).get("s") != HOME_SCENE_CFG,
         **({"rooms": HOME_ROOM_LEVELS} if int(res) == HOME_INDOOR_RES else {}),
     }
 
 # 分层地图(洞穴/室内层):LAYERED_WORLD_MAP_CONF。玩家进入洞穴/地下层时,地图把该层的独立切片
 # (LayerMap 单张图)叠加到地表底图上,投影用该层自己的 camera_center + Ortho_width(而非底图的
-# map_center/side_length)——因为层图是局部放大视图。同一坐标系(scene_res_id),坐标不变。
+# 左下角/边长)——因为层图是局部放大视图。同一坐标系(scene_res_id),坐标不变。
 #
 # 选层机制(见 rocom-capture docs/map.md 2):**服务器的区域进/出事件**(ZONE_SCENE_PLAY_ACTS_NOTIFY 里的
 # enterted_catcher/left_catcher)给出玩家当前所在区域的 area_func_id,命中本表 area_func_id 即在该层
@@ -499,33 +505,39 @@ POI_KINDS = [
     {"k": "star_blue",   "n": "蓝色眠枭之星",   "icon": "img_miaoxianzhixing_lan_png",          "collect": True},
     {"k": "star_yellow", "n": "黄色眠枭之星",   "icon": "img_mianxiaozhixing_huang_png",        "collect": True},
     {"k": "star_purple", "n": "紫色眠枭之星",   "icon": "img_miaoxianzhixing_zi_png",           "collect": True},
+    {"k": "star_green",  "n": "紫绿色眠枭之星", "icon": "img_miaoxianzhixing_zilv_png",         "collect": True},
     {"k": "part_bugu",   "n": "不咕钟零件",     "icon": "100946",                               "collect": True},
 ]
 
 # 眠枭之星图层不走 WORLD_MAP 匹配,按 NPC_CONF id 白名单直取刷新行。口径 = 攻略/游戏总数:
 # 一颗星 = 独立星 + 光点(交互后出一颗星)+ 石像(星星魔法命中后浮现一颗星,触碰收集;
 # 本体不消失,判定特殊,见 rocom-capture docs/map.md 4)。
-# 蓝 147 = 98(96@10003+2@10013 风眠圣所)+28+21;黄 228 = 138+55+35;紫 104 = 60+26+18。
-# A1=蓝、A2=黄、A2-2=紫(WORLD_MAP 30000/30001/30004 的图标为 lan/huang/zi;靠
+# 蓝 147 = 98(96@10003+2@10013 风眠圣所)+28+21;黄 228 = 138+55+35;紫 104 = 60+26+18;
+# 紫绿 171 = 98+35+38。
+# A1=蓝、A2=黄、A2-2=紫、A2-3=紫绿(WORLD_MAP 30000/30001/30004/30020 的图标为 lan/huang/zi/zilv;靠
 # NPC_CONF.min_map_disappear 反查发现这批 NPC——该字段名像「小地图消失距离」,实为
 # WORLD_MAP_CONF.id 外键;石像无此绑定,从 NPC_PENDANT_CONF 的挂件星 npc_id 反推)。
 # 明确**排除**(否则蓝会虚增到 224、黄 194,见 rocom-capture docs/map.md 3):
 #   - 独立星里**刷新区域是多顶点**的行:石像关联的奖励星预设落点(蓝 94 行:51 单星 + 43 多星,
 #     区域 2/6/12 顶点),实测收集走石像实体的挂件、这些行未见刷出,不是常驻点位。真星点的
-#     刷新区域全部只有 1 个顶点(三色全量验证),该几何判别免维护(紫独立星 60 行无奖励行);
-#   - 只带共享/无挂件的装饰石像 NPC(58303-58305/58313-58316/55633/55635/55636,共 248 行):
+#     刷新区域全部只有 1 个顶点(四色全量验证),该几何判别免维护(紫/紫绿独立星无奖励行);
+#   - 只带共享/无挂件的装饰石像 NPC(58303-58305/58313-58316/55633/55635/55636/55843-55845):
 #     行 id 不在 NPC_PENDANT_CONF 里 = 石像上没挂自己的星,不算点位(带星石像行 id 与挂件表
-#     行 id 一一对应,挂件星 npc=50206/50240/50270 分别为蓝/黄/紫);
+#     行 id 一一对应,挂件星 npc=50206/50240/50270/549071 分别为蓝/黄/紫/紫绿);
 #   - 50206「增加血上限_眠枭之星」(任务/隐藏特殊星,6 行)与 50240(「准备废弃的数据」,
 #     1 行 2 星):虽是挂件星/特殊星 npc,不在攻略总数里,也不进游戏区域计数;
 #   - 55196/55197/55198(掉落版)、55530(挖光点)、50270(紫挂件星)、55002-55005:无启用刷新行。
+# 官方探索统计表给紫绿登记了 5 个 npc,其中 55869 的刷新行全部 disable、549071 是石像的挂件星
+# (自身无刷新行),都不出点位,但服务器可能按它们计数,故照收进白名单。
 STAR_NPCS = {
     "star_blue":   {55162: "眠枭之星", 55500: "眠枭之星光点", 58308: "眠枭石像"},
     "star_yellow": {55163: "眠枭之星", 55510: "眠枭之星光点", 58318: "眠枭石像"},
     "star_purple": {55601: "眠枭之星", 55602: "眠枭之星光点", 55632: "眠枭石像"},
+    "star_green":  {55840: "眠枭之星", 55869: "眠枭之星", 549071: "眠枭之星",
+                    55841: "眠枭之星光点", 55842: "眠枭石像"},
 }
-STAR_STANDALONE = {55162, 55163, 55601}  # 独立星(要做多顶点奖励行排除的就这一形态)
-STAR_STATUE = {58308, 58318, 55632}      # 石像(行 id 必须在 NPC_PENDANT_CONF 里)
+STAR_STANDALONE = {55162, 55163, 55601, 55840, 55869}  # 独立星(要做多顶点奖励行排除的就这一形态)
+STAR_STATUE = {58308, 58318, 55632, 55842}  # 石像(行 id 必须在 NPC_PENDANT_CONF 里)
 
 # 不咕钟零件(收集品,道具 104501,MEGAMAP_GATHERING「不咕钟零件」采集物):
 # 与眠枭之星同为 NPC 白名单直取刷新行(NPC 55901「A2-2-不咕钟零件」,90 行候选中启用 51 行,
@@ -571,7 +583,7 @@ world_map = {k: w for k, w in world_map.items()
 # 「每区域已收集/总数」(见 rocom-capture docs/map.md 4)。它用的区域键是该区域营地(魔力之源)的刷新点 id:
 # WORLD_MAP_CONF 里带 zone_name + camp_refresh_id 的行 = 区域行。
 #
-# 区域的**地理范围**走权威外键链(全部为随包发布的产品字段,43 区含新区全覆盖):
+# 区域的**地理范围**走权威外键链(全部为随包发布的产品字段,全部区域都有):
 #   CAMP_CONF(行 id = 营地刷新点 id)→ area_id(营地管辖区)
 #     → AREA_FUNC_CONF.area_id → AREA_CONF 多边形(每区恰一个)
 # 相邻管辖区有重叠带,个别星点会同时落入两区且归属无法静态定夺(实测两种决胜规则都会
@@ -855,50 +867,39 @@ def _size_medals():
     """按尺寸/嗓音百分位自动授予的奖牌(MEDAL_TASK_CONF 里那四条)。
 
     -> [{id, n:奖牌名, d:维度(2=体重 3=嗓音), lo, hi}](蛋卡片上是纯文字标签,不取图标)
-    **desc 里写的是「身高」,实际判的是体重**:本机 812 只宠物里戴「小不点」的体重百分位
+    **「体型」判的是体重,不是身高**:本机 812 只宠物里戴「小不点」的体重百分位
     全在 [0,2](与配置窗口严丝合缝),而身高百分位到 5;「大块头」两者都 ≥98.1 不区分。
     蛋的百分位孵化后原样保留(见 rocom-capture docs/eggs.md),故体重那两枚破壳前就能算出来;
     嗓音那两枚要等破壳(PetEggBrief 没有 voice 字段)。
 
-    MEDAL_TASK_CONF 只发布 id/desc/count,判定字段(get_condition/condition_data1/2)是策划专用、
-    不随包(见 docs/data.md「策划字段剥离」)。故维度按 task id 固定
-    (文本推不出来:desc 说身高、实判体重),百分位窗口仍从 desc 的「前/末/最高/最低 N%」读,
-    窗口若被改动能跟着变;下面的防锈校验兜住该表增删行。
+    MEDAL_TASK_CONF 只发布 id/condition_data1(维度),百分位窗口不随包(见 docs/data.md
+    「策划字段剥离」),MEDAL_CONF.desc 也只写「体型最大/声音最低沉」。故窗口按 task id 固定在
+    SIZE_MEDALS;下面的防锈校验兜住维度变化与该类奖牌增删。
     """
     medals = rows("MEDAL_CONF.json")
     by_task = {}
     for m in medals.values():
         for t in m.get("task_ids") or []:
-            by_task[str(t)] = m
+            by_task[int(t)] = m
     tasks = rows("MEDAL_TASK_CONF.json")
     out = []
-    for k, dim in SIZE_MEDAL_DIMS.items():
-        v, m = tasks.get(str(k)), by_task.get(str(k))
-        win = _percentile_window((v or {}).get("desc", ""))
-        if not v or not m or not win:
+    for k, (dim, lo, hi) in SIZE_MEDALS.items():
+        v, m = tasks.get(str(k)), by_task.get(k)
+        if not v or not m or v.get("condition_data1") != [dim]:
             print(f"!! 百分位奖牌 task {k} 已失效(行在={bool(v)} 奖牌在={bool(m)} "
-                  f"窗口={win});需按 desc 重新核对 SIZE_MEDAL_DIMS", file=sys.stderr)
+                  f"维度={(v or {}).get('condition_data1')});需重新核对 SIZE_MEDALS", file=sys.stderr)
             continue
-        out.append({"id": int(m["id"]), "n": m.get("name", ""),
-                    "d": dim, "lo": win[0], "hi": win[1]})
-    extra = [k for k, v in tasks.items()
-             if int(k) not in SIZE_MEDAL_DIMS and _percentile_window(v.get("desc", ""))]
+        out.append({"id": int(m["id"]), "n": m.get("name", ""), "d": dim, "lo": lo, "hi": hi})
+    # 这类奖牌的文案都是「捕获本种群内，…最…的精灵」
+    extra = [t for t, m in by_task.items() if t not in SIZE_MEDALS and "本种群内" in (m.get("desc") or "")]
     if extra:
-        print(f"!! MEDAL_TASK_CONF 新增按百分位授予的奖牌 {extra},需补 SIZE_MEDAL_DIMS", file=sys.stderr)
+        print(f"!! MEDAL_CONF 新增按百分位授予的奖牌 task {extra},需补 SIZE_MEDALS", file=sys.stderr)
     return sorted(out, key=lambda x: x["id"])
 
 
-def _percentile_window(desc: str):
-    """「精灵的身高范围在前2%范围内(最高)」-> (98, 100);末/最低 N% -> (0, N)。"""
-    m = re.search(r"范围在(前|末|最高|最低)(\d+)%范围内", desc)
-    if not m:
-        return None
-    n = int(m.group(2))
-    return (100 - n, 100) if m.group(1) in ("前", "最高") else (0, n)
-
-
-# 百分位奖牌的维度:2=体重、3=嗓音(原 condition_data1,已随策划字段剥离)。
-SIZE_MEDAL_DIMS = {1001: 2, 1002: 2, 1025: 3, 1026: 3}
+# 百分位奖牌:task id -> (维度, 窗口下限, 窗口上限)。维度 2=体重、3=嗓音(= condition_data1);
+# 窗口为前/末 2%,与实际佩戴这四枚奖牌的宠物百分位分布一致。
+SIZE_MEDALS = {1001: (2, 98, 100), 1002: (2, 0, 2), 1025: (3, 0, 2), 1026: (3, 98, 100)}
 
 egg_conf, egg_items, egg_types, nest_furniture = _egg_tables()
 
