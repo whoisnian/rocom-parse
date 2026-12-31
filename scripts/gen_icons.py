@@ -57,11 +57,15 @@ STATIC = {
 # 眠枭的两张「之星」资产名把拼音写反了(mianxiao / miaoxian),同一图两色,非笔误勿改。
 WORLDMAP = {
     "Alchemy_png":                          "炼金釜",
-    "img_longqizi_png":                     "大龙棋士(赛季奇遇 NPC)",
     "Interestplace_Campinglan_png":         "魔力之源",
     "Interestplace_Underground_Unlock_png": "守护地",
     "img_MapIcon_Ore_png":                  "矿石标记",
     "img_MapIcon_PetPlant_png":             "植物标记",
+    "S6_img_Icecream_01_png":               "云朵(赛季奇遇 NPC):美好的记忆",
+    "S6_img_Icecream_02_png":               "云朵:难以忘却的记忆",
+    "S6_img_Icecream_03_png":               "云朵:酸涩的记忆",
+    "S6_img_Icecream_04_png":               "云朵:奇妙的记忆",
+    "img_red_icecream_png":                 "云朵:庆典的记忆",
     "img_dijimianxiao_weifangman_png":      "小型眠枭庇护所",
     "img_gaojimianxiao_weifangman_png":     "大型眠枭庇护所",
     "img_mianxiaozhixing_huang_png":        "黄色眠枭之星",

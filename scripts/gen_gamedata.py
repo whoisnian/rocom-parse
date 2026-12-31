@@ -915,7 +915,7 @@ partner_marks = [
 size_medals = _size_medals()
 
 
-# 赛季奇遇战斗(龙棋士等): battle_cfg_id -> {n:战斗名(即对手宠物名), p:敌方宠物 conf_id}。
+# 赛季奇遇战斗(云朵等): battle_cfg_id -> {n:战斗名(即对手宠物名), p:敌方宠物 conf_id}。
 # 0x1316 的 init_info.battle_cfg_id 在进战斗时就确定宠物种类,rocom-capture 捕获事件页的战斗信息用。
 def _battle_cfg():
     out = {}
