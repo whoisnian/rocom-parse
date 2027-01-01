@@ -658,6 +658,21 @@ def _poi_pos(refresh_id):
     return int(res), int(xyz[0]), int(xyz[1]), int(xyz[2])
 
 
+# 被「噩梦封印」封着的星:星是击碎封印后才刷出的奖励(refresh_rule=3,RRC_REWARD_NO_RESET),封印是
+# 另一个 NPC,与星同点、仅高 1m。配置里没有星 → 封印的外键,故按坐标配对(SEAL_DIST 远大于 1m、
+# 又小于封印到别的星的最近距离 9.7m)。封印还有一批封的是宝箱/副本机关,配不上星,自然不入。
+SEAL_DIST = 300
+_seal_ids = {int(k) for k, v in rows("NPC_CONF.json").items() if v.get("name") == "噩梦封印"}
+_seals = [(int(r["id"]), p) for r in npc_refresh.values()
+          if int(r.get("npc_id") or 0) in _seal_ids and (p := _poi_pos(r["id"]))]
+
+
+def seal_of(res, x, y, z):
+    """星点 → 封着它的噩梦封印的刷新行 id;没有封印返回 None。"""
+    return next((sid for sid, (r, sx, sy, sz) in _seals
+                 if r == res and (sx - x) ** 2 + (sy - y) ** 2 + (sz - z) ** 2 <= SEAL_DIST ** 2), None)
+
+
 # pois: scene_res_id -> [{k:图层键, x, y, z, n:名称}](世界坐标,厘米,z 为高度;Go 侧用 maps 的
 # 同一投影换算成底图归一化 uv,见 gamedata.Project——投影公式只此一处,z 供收集判定的洞穴层守卫,
 # 见 rocom-capture internal/pipeline/stars.go)。只收有底图的场景:其余(副本/独立洞穴
@@ -702,10 +717,15 @@ for kind in POI_KINDS:
         # r=刷新点 id(NPC_REFRESH_CONTENT_CONF.id):服务器下发的 NPC 实体带同一个 id
         #   (ActorInfo.npc.npc_base.npc_content_cfg_id),据此把实体对回这个点位。见 rocom-capture docs/map.md 4。
         # zone=候选区域营地 id 列表(仅眠枭之星;语义见上方区域注释)。
+        # seal=封着这颗星的噩梦封印的刷新行 id(仅被封印的星;见 seal_of)。
         e = {"k": kind["k"], "r": rid, "x": x, "y": y, "z": z, "n": name}
         if kind["k"].startswith("star"):
             if zz := zones_of(x, y):
                 e["zone"] = zz
+            if sid := seal_of(res, x, y, z):
+                e["seal"] = sid
+            elif int(npc_refresh[str(rid)].get("refresh_rule") or 0) == 3:
+                print(f"!! 奖励星 {rid} 附近没有噩梦封印,触发方式不明", file=sys.stderr)
         pois.setdefault(str(res), []).append(e)
 
 # ---- 稀兽花种(实时地图页的花种图层,见 rocom-capture docs/map.md 8)----
