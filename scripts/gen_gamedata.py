@@ -496,12 +496,17 @@ for v in rows("LAYERED_WORLD_MAP_CONF.json").values():
 # 图层清单(k=键 / n=中文 / icon=图标原始文件名,须在 gen_icons.py 的 WORLDMAP 组里 / on=默认开启 /
 # collect=可收集图层:点带刷新点 id 参与收集判定,前端「收集模式」按此隐藏已收集的点)。
 # 非白名单图层的 icon 同时是**匹配依据**:该图标出现在 WORLD_MAP_CONF 行的任意图标字段即算属于本图层。
+# icons=一层多图标(古代机器四台各有一张):按其中任一匹配,命中的那张写进点的 i,图例仍用 icon。
+# 梦境入口不按图标匹配,见 dream_todo。
+MACHINE_ICONS = ["img_am_miner_png", "img_am_furnace_png", "img_am_refiner_png", "img_am_wisher_png"]
 POI_KINDS = [
     {"k": "mana",        "n": "魔力之源",       "icon": "Interestplace_Campinglan_png",         "on": True},
     {"k": "alchemy",     "n": "炼金釜",         "icon": "Alchemy_png",                          "on": True},
+    {"k": "machine",     "n": "古代机器",       "icon": "img_am_wisher_png",                    "icons": MACHINE_ICONS},
     {"k": "guard",       "n": "守护地",         "icon": "Interestplace_Underground_Unlock_png"},
-    {"k": "owl_big",     "n": "大型眠枭庇护所", "icon": "img_gaojimianxiao_weifangman_png"},
-    {"k": "owl_small",   "n": "小型眠枭庇护所", "icon": "img_dijimianxiao_weifangman_png"},
+    {"k": "owl_big",     "n": "大型眠枭",       "icon": "img_gaojimianxiao_weifangman_png"},
+    {"k": "owl_small",   "n": "小型眠枭",       "icon": "img_dijimianxiao_weifangman_png"},
+    {"k": "dream",       "n": "梦境入口",       "icon": "img_mengjing_png",                     "collect": True},
     {"k": "star_blue",   "n": "蓝色眠枭之星",   "icon": "img_miaoxianzhixing_lan_png",          "collect": True},
     {"k": "star_yellow", "n": "黄色眠枭之星",   "icon": "img_mianxiaozhixing_huang_png",        "collect": True},
     {"k": "star_purple", "n": "紫色眠枭之星",   "icon": "img_miaoxianzhixing_zi_png",           "collect": True},
@@ -633,8 +638,10 @@ def zones_of(x, y):
     return sorted(c for c, ps in zone_polys.items() if any(_in_poly(x, y, p) for p in ps))
 
 
-def _poi_pos(refresh_id):
-    """刷新行 → (scene_res_id, x, y, z);禁用/无刷新规则的行与解不出坐标的返回 None。"""
+def _poi_pos(refresh_id, need_rule=True):
+    """刷新行 → (scene_res_id, x, y, z);禁用/无刷新规则的行与解不出坐标的返回 None。
+
+    need_rule=False 放行没有 refresh_rule 的行(调用方已另行确认它会刷出,见 dream_todo)。"""
     r = npc_refresh.get(str(int(refresh_id)))
     if not r or r.get("disable"):  # 策划留的废弃/未启用点位
         return None
@@ -642,7 +649,7 @@ def _poi_pos(refresh_id):
     # 与 disable 同义的另一种废弃写法:4 个炼金釜(700015-700018,游戏里实地无釜,圣所前哨东侧
     # 一例实地核过)与不咕钟守护地旧行 5502266 均属此类;已知不刷出的星星奖励预设落点
     # 94 行也全是 rule=0(它们另有多顶点几何判别兜着)。例外是 NO_RULE_OK 里的 npc。
-    if not r.get("refresh_rule") and int(r.get("npc_id") or 0) not in NO_RULE_OK:
+    if need_rule and not r.get("refresh_rule") and int(r.get("npc_id") or 0) not in NO_RULE_OK:
         return None
     p = r.get("refresh_param")
     row = area_conf.get(str(int(p))) if p else None
@@ -673,6 +680,55 @@ def seal_of(res, x, y, z):
                  if r == res and (sx - x) ** 2 + (sy - y) ** 2 + (sz - z) ** 2 <= SEAL_DIST ** 2), None)
 
 
+# ---- 梦境入口 ----
+# WORLD_MAP_CONF 里 map_show_type=24(MAP_DREAM_ENTRANCE)的行,每行一个入口。两点与别的图层不同:
+#   - 刷新行没有 refresh_rule,是**反过来**由规则表点名的:NPC_REFRESH_RULE_CONF.contents 直接
+#     (refresh_type=0)或经刷新组 NPC_REFRESH_GROUP_CONF(refresh_type=1)指到它。没被任何规则
+#     点到的行不会刷出,不收;
+#   - 每日入口一行挂 30 个刷新行(30 种性格各一,坐标相同,每天随机取一个),只出一个点。
+# 等级取规则条件里的剧情标志(1063/1064/1065 = 一/二/三级梦境已解锁),类别取 DREAM_CONF.dream_plane_type
+# (1=精灵,每天重置;3=定制,一次性;4=商人)。能不能进由服务器的世界地图清单定,以 WORLD_MAP_CONF.id
+# 为键(点的 w;同坐标的多行合成一个点,故是列表),见 rocom-capture docs/map.md 4。
+DREAM_SHOW_TYPE = 24
+DREAM_LEVEL = {"1063": 1, "1064": 2, "1065": 3}
+DREAM_TYPE = {1: "梦境入口({}级·每日)", 3: "梦境入口({}级·一次性)", 4: "商人的梦({}级)"}
+
+
+def dream_todo():
+    """梦境入口清单:[{rid, w:[WORLD_MAP_CONF.id…], name}],每个坐标一条。"""
+    group = rows("NPC_REFRESH_GROUP_CONF.json")
+    level = {}  # 刷新行 id -> 梦境等级(只含被规则点名的)
+    for v in rows("NPC_REFRESH_RULE_CONF.json").values():
+        lv = next((DREAM_LEVEL[p] for c in (v.get("condition") or [])
+                   if (p := str(c.get("condition_param"))) in DREAM_LEVEL and c.get("condition_type") == 8), None)
+        if lv is None:
+            continue
+        for c in v.get("contents") or []:
+            cid = int(c.get("content_id") or 0)
+            grouped = c.get("refresh_type") == 1
+            for rid in (group.get(str(cid), {}).get("content_id") or []) if grouped else [cid]:
+                level[int(rid)] = lv
+    plane = {int(v.get("entrance_content_id") or 0): v.get("dream_plane_type")
+             for v in rows("DREAM_CONF.json").values()}
+    out = {}
+    for w in world_map.values():
+        if w.get("map_show_type") != DREAM_SHOW_TYPE:
+            continue
+        rid = next((int(r) for r in (w.get("npc_refresh_ids") or [])
+                    if int(r) in level and _poi_pos(r, need_rule=False)), None)
+        if rid is None:
+            continue
+        name = DREAM_TYPE.get(plane.get(rid))
+        if not name:
+            print(f"!! 梦境入口 {w['id']} 的类别 {plane.get(rid)} 未知,名称从简", file=sys.stderr)
+            name = "梦境入口({}级)"
+        e = out.setdefault(_poi_pos(rid, need_rule=False), {"rid": rid, "w": [], "name": name.format(level[rid])})
+        e["w"].append(int(w["id"]))
+    if not out:
+        print("!! 没有解出任何梦境入口(WORLD_MAP_CONF.map_show_type / 规则表口径变了?)", file=sys.stderr)
+    return list(out.values())
+
+
 # pois: scene_res_id -> [{k:图层键, x, y, z, n:名称}](世界坐标,厘米,z 为高度;Go 侧用 maps 的
 # 同一投影换算成底图归一化 uv,见 gamedata.Project——投影公式只此一处,z 供收集判定的洞穴层守卫,
 # 见 rocom-capture internal/pipeline/stars.go)。只收有底图的场景:其余(副本/独立洞穴
@@ -699,15 +755,22 @@ for kind in POI_KINDS:
             if nid in STAR_STATUE and str(int(r["id"])) not in npc_pendant:
                 continue
             todo.append(({"name": star[nid]}, int(r["id"])))
+    elif kind["k"] == "dream":
+        todo = [(d, d["rid"]) for d in dream_todo()]
     else:
-        wids = {k for k, w in world_map.items() if icon in json.dumps(w, ensure_ascii=False)}
-        # 地图元素行自带刷新点
-        todo = [(w, r) for k, w in world_map.items() if k in wids for r in (w.get("npc_refresh_ids") or [])]
+        # 地图元素行自带刷新点;一层多图标时把命中的那张记在 i 上
+        todo = []
+        for w in world_map.values():
+            text = json.dumps(w, ensure_ascii=False)
+            hit = next((i for i in kind.get("icons") or [icon] if i in text), None)
+            if hit:
+                owner = {**w, "i": hit} if kind.get("icons") else w
+                todo += [(owner, r) for r in (w.get("npc_refresh_ids") or [])]
     for owner, rid in todo:
         if rid in seen:
             continue
         seen.add(rid)
-        got = _poi_pos(rid)
+        got = _poi_pos(rid, need_rule=kind["k"] != "dream")
         if not got:
             continue
         res, x, y, z = got
@@ -718,7 +781,11 @@ for kind in POI_KINDS:
         #   (ActorInfo.npc.npc_base.npc_content_cfg_id),据此把实体对回这个点位。见 rocom-capture docs/map.md 4。
         # zone=候选区域营地 id 列表(仅眠枭之星;语义见上方区域注释)。
         # seal=封着这颗星的噩梦封印的刷新行 id(仅被封印的星;见 seal_of)。
+        # i=这个点自己的图标(仅一层多图标的图层);w=WORLD_MAP_CONF.id 列表(仅梦境入口,见 dream_todo)。
         e = {"k": kind["k"], "r": rid, "x": x, "y": y, "z": z, "n": name}
+        for f in ("i", "w"):
+            if owner.get(f):
+                e[f] = owner[f]
         if kind["k"].startswith("star"):
             if zz := zones_of(x, y):
                 e["zone"] = zz
